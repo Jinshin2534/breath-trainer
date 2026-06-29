@@ -1,5 +1,5 @@
 import { createApp } from './app.js';
-import { PATTERNS } from './lib/patterns.js';
+import { PATTERNS, PATTERN_LIST } from './lib/patterns.js';
 
 const $ = (id) => document.getElementById(id);
 const screens = { start: $('start'), practice: $('practice'), result: $('result') };
@@ -8,6 +8,24 @@ function show(name) {
 }
 
 let app = null;
+
+// 呼吸法セレクトを PATTERNS から生成（追加時は patterns.js を編集するだけ）。
+function populatePatterns() {
+  const sel = $('pattern-select');
+  sel.innerHTML = '';
+  for (const p of PATTERN_LIST) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.label;
+    sel.appendChild(opt);
+  }
+  updatePatternDesc();
+}
+
+function updatePatternDesc() {
+  const p = PATTERNS[$('pattern-select').value];
+  $('pattern-desc').textContent = p?.description ?? '';
+}
 
 function setFeedback(state) {
   const FB = {
@@ -60,6 +78,8 @@ async function begin() {
   }
 }
 
+populatePatterns();
+$('pattern-select').addEventListener('change', updatePatternDesc);
 $('start-btn').addEventListener('click', begin);
 $('stop-btn').addEventListener('click', () => { app?.stop(); show('start'); });
 $('again-btn').addEventListener('click', begin);

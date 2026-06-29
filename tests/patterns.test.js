@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PATTERNS, cycleDuration, targetAt } from '../src/lib/patterns.js';
+import { PATTERNS, PATTERN_LIST, cycleDuration, targetAt } from '../src/lib/patterns.js';
 
 describe('patterns', () => {
   it('boxの1サイクルは16秒', () => {
@@ -47,5 +47,41 @@ describe('patterns', () => {
     const mid = targetAt(PATTERNS.belly, 7); // 吐く途中
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
+  });
+
+  it('追加呼吸法のサイクル長と吸いきり/吐ききり端点', () => {
+    expect(cycleDuration(PATTERNS.coherent)).toBe(10); // 5-5
+    expect(targetAt(PATTERNS.coherent, 5)).toBeCloseTo(1, 5);
+    expect(targetAt(PATTERNS.coherent, 10)).toBeCloseTo(0, 5);
+
+    expect(cycleDuration(PATTERNS.triangle)).toBe(12); // 4-4-4
+    expect(targetAt(PATTERNS.triangle, 4)).toBeCloseTo(1, 5); // 吸いきり
+    expect(targetAt(PATTERNS.triangle, 6)).toBeCloseTo(1, 5); // 止め中は保持
+    expect(targetAt(PATTERNS.triangle, 12)).toBeCloseTo(0, 5);
+
+    expect(cycleDuration(PATTERNS.relax)).toBe(12); // 4-8
+    expect(targetAt(PATTERNS.relax, 4)).toBeCloseTo(1, 5);
+
+    expect(cycleDuration(PATTERNS['711'])).toBe(18); // 7-11
+    expect(targetAt(PATTERNS['711'], 7)).toBeCloseTo(1, 5);
+    expect(targetAt(PATTERNS['711'], 18)).toBeCloseTo(0, 5);
+  });
+
+  it('PATTERN_LIST は全呼吸法を過不足なく含む', () => {
+    const listIds = PATTERN_LIST.map((p) => p.id).sort();
+    const allIds = Object.values(PATTERNS).map((p) => p.id).sort();
+    expect(listIds).toEqual(allIds);
+  });
+
+  it('全呼吸法は inhale で始まり 0..1 に収まる', () => {
+    for (const p of Object.values(PATTERNS)) {
+      expect(p.phases[0].type).toBe('inhale');
+      expect(typeof p.description).toBe('string');
+      for (let t = 0; t < cycleDuration(p); t += 0.5) {
+        const v = targetAt(p, t);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });
