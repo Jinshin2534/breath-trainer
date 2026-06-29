@@ -1,4 +1,4 @@
-import { targetAt } from './lib/patterns.js';
+import { targetAt, cycleDuration } from './lib/patterns.js';
 import { phaseAt, sessionDone, cyclesCompleted } from './lib/session.js';
 import { createBreathSignal } from './lib/signal.js';
 import { pearson, syncPercent, feedbackKey, createScorer } from './lib/sync.js';
@@ -10,16 +10,19 @@ const FB_TEXT = {
   good: 'いい調子！その呼吸を続けて',
   adjust: 'ガイドの円に呼吸を合わせてみて',
 };
-const CORR_WINDOW = 90; // 相関を取る直近サンプル数
 const WAVE_LEN = 240; // 波形に表示する点数
 
 export async function createApp(opts) {
   const { video, guideCanvas, waveCanvas, overlayCanvas, pattern, totalCycles, onState, useCamera = true } = opts;
 
-  const signal = createBreathSignal();
+  const cycleSec = cycleDuration(pattern);
+  // ベースラインは呼吸より十分遅く(姿勢ドリフトのみ吸収)、正規化窓は数サイクル分を確保。
+  const signal = createBreathSignal({ baselineAlpha: 0.0008, windowSize: Math.round(cycleSec * 120) });
   const scorer = createScorer();
-  const targetWin = [];
-  const actualWin = [];
+  // 相関は「直近1サイクル分(時間ベース)」で取る。止める局面でも窓内に吸う/吐くが含まれ、
+  // 目標に分散が残るため同調率が算出できる。fpsに依存しないよう秒で管理する。
+  const corrSec = cycleSec;
+  const corrBuf = []; // { t, target, actual }
   const targetHist = [];
   const actualHist = [];
 
@@ -29,9 +32,15 @@ export async function createApp(opts) {
   let startMs = null;
   let lastPose = null;
 
-  function fit(canvas) {
-    canvas.width = canvas.clientWidth;
-    canvas.height = canvas.clientHeight;
+  // 内部解像度をCSS表示サイズに合わせる。レイアウト未確定(clientWidth=0)の間は
+  // 触らず、確定後の最初の描画フレームで自己修復する。サイズ変更時のみ再設定。
+  function ensureSize(canvas) {
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (cw > 0 && ch > 0 && (canvas.width !== cw || canvas.height !== ch)) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
   }
 
   // 1サンプル分の処理（カメラ経路・ヘッドレス経路で共有）
@@ -41,17 +50,15 @@ export async function createApp(opts) {
     const target = targetAt(pattern, elapsed);
     const { position, valid } = signal.push(rawY);
 
-    targetWin.push(target);
-    actualWin.push(position);
-    if (targetWin.length > CORR_WINDOW) targetWin.shift();
-    if (actualWin.length > CORR_WINDOW) actualWin.shift();
+    corrBuf.push({ t: elapsed, target, actual: position });
+    while (corrBuf.length && corrBuf[0].t < elapsed - corrSec) corrBuf.shift();
 
     targetHist.push(target);
     actualHist.push(position);
     if (targetHist.length > WAVE_LEN) targetHist.shift();
     if (actualHist.length > WAVE_LEN) actualHist.shift();
 
-    const corr = pearson(targetWin, actualWin);
+    const corr = pearson(corrBuf.map((b) => b.target), corrBuf.map((b) => b.actual));
     const pct = syncPercent(corr);
     scorer.add(pct, valid);
     const fbKey = feedbackKey({ valid, correlation: corr });
@@ -73,6 +80,9 @@ export async function createApp(opts) {
   }
 
   function render(state) {
+    ensureSize(guideCanvas);
+    ensureSize(overlayCanvas);
+    ensureSize(waveCanvas);
     const gc = guideCanvas.getContext('2d');
     gc.clearRect(0, 0, guideCanvas.width, guideCanvas.height);
     drawGuide(gc, guideCanvas.width, guideCanvas.height, {
@@ -106,7 +116,7 @@ export async function createApp(opts) {
 
   return {
     async start() {
-      [guideCanvas, waveCanvas, overlayCanvas].forEach(fit);
+      [guideCanvas, waveCanvas, overlayCanvas].forEach(ensureSize);
       if (useCamera) {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { width: 1280, height: 720, facingMode: 'user' },
