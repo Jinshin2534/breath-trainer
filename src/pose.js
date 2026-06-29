@@ -9,11 +9,19 @@ const RIGHT_SHOULDER = 12;
 
 export async function createPoseTracker() {
   const vision = await FilesetResolver.forVisionTasks(WASM_BASE);
-  const landmarker = await PoseLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-    runningMode: 'VIDEO',
-    numPoses: 1,
-  });
+  const build = (delegate) =>
+    PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: MODEL_URL, delegate },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+    });
+  // GPUデリゲート未対応の端末ではCPUにフォールバック。
+  let landmarker;
+  try {
+    landmarker = await build('GPU');
+  } catch {
+    landmarker = await build('CPU');
+  }
 
   return {
     shoulderMidY(video, timestampMs) {

@@ -5,11 +5,6 @@ import { pearson, syncPercent, feedbackKey, createScorer } from './lib/sync.js';
 import { drawGuide, drawWaves, drawLandmarks } from './render.js';
 import { createPoseTracker } from './pose.js';
 
-const FB_TEXT = {
-  shallow: '動きが小さいです。肩を意識して深呼吸を',
-  good: 'いい調子！その呼吸を続けて',
-  adjust: 'ガイドの円に呼吸を合わせてみて',
-};
 const WAVE_LEN = 240; // 波形に表示する点数
 
 export async function createApp(opts) {
@@ -29,6 +24,7 @@ export async function createApp(opts) {
   let tracker = null;
   let stream = null;
   let running = false;
+  let cancelled = false; // start()中にstop()されたか（カメラ起動レース対策）
   let startMs = null;
   let lastPose = null;
 
@@ -75,7 +71,8 @@ export async function createApp(opts) {
       cycles: cyclesCompleted(pattern, elapsed),
       done: sessionDone(pattern, elapsed, totalCycles),
     };
-    if (onState) onState(state);
+    // 完了フレームの通知は呼び出し側が finished 付きで一度だけ行う（二重発火を防ぐ）。
+    if (onState && !state.done) onState(state);
     return state;
   }
 
@@ -116,15 +113,19 @@ export async function createApp(opts) {
 
   return {
     async start() {
+      cancelled = false;
       [guideCanvas, waveCanvas, overlayCanvas].forEach(ensureSize);
       if (useCamera) {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { width: 1280, height: 720, facingMode: 'user' },
           audio: false,
         });
+        // 許可待ちの間に「やめる」等で停止された場合は、取得したストリームを解放して中断。
+        if (cancelled) { stop(); return; }
         video.srcObject = stream;
         await video.play();
         tracker = await createPoseTracker();
+        if (cancelled) { stop(); return; }
         running = true;
         requestAnimationFrame(loop);
       } else {
@@ -134,12 +135,14 @@ export async function createApp(opts) {
     stop() {
       stop();
     },
-    // カメラ無し検証用: 合成肩Yを直接流し込む
+    // カメラ無し検証用: 合成肩Yを直接流し込む。完了後は no-op（カメラループと挙動を揃える）。
     feedShoulderSample(rawY, tMs) {
+      if (!running) return { done: true, score: scorer.score(), coverage: scorer.coverage() };
       const state = processSample(rawY, tMs);
       try { render(state); } catch { /* ヘッドレスでcanvas未接続でも続行 */ }
-      if (state.done && onState) {
-        onState({ ...state, finished: true, score: scorer.score(), coverage: scorer.coverage() });
+      if (state.done) {
+        stop();
+        if (onState) onState({ ...state, finished: true, score: scorer.score(), coverage: scorer.coverage() });
       }
       return { ...state, score: scorer.score(), coverage: scorer.coverage() };
     },
@@ -147,6 +150,7 @@ export async function createApp(opts) {
 
   function stop() {
     running = false;
+    cancelled = true; // start()のawait中なら、解決後にループを開始させない
     if (stream) {
       for (const t of stream.getTracks()) t.stop();
       stream = null;
