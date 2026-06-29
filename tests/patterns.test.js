@@ -38,4 +38,14 @@ describe('patterns', () => {
     expect(targetAt(PATTERNS['478'], 11)).toBeCloseTo(1, 5); // 止め終端
     expect(targetAt(PATTERNS['478'], 19)).toBeCloseTo(0, 5);
   });
+
+  it('腹式は吸4吐6(止めなし)で吸いきり1・吐ききり0', () => {
+    expect(cycleDuration(PATTERNS.belly)).toBe(10);
+    expect(targetAt(PATTERNS.belly, 0)).toBeCloseTo(0, 5);
+    expect(targetAt(PATTERNS.belly, 4)).toBeCloseTo(1, 5); // 吸いきり
+    expect(targetAt(PATTERNS.belly, 10)).toBeCloseTo(0, 5); // 吐ききり=サイクル末
+    const mid = targetAt(PATTERNS.belly, 7); // 吐く途中
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+  });
 });

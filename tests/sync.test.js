@@ -50,4 +50,15 @@ describe('createScorer', () => {
   it('有効データ無しはscore 0', () => {
     expect(createScorer().score()).toBe(0);
   });
+  it('resetで累積がクリアされる', () => {
+    const s = createScorer();
+    s.add(90, true);
+    s.add(50, true);
+    expect(s.score()).toBe(70);
+    s.reset();
+    expect(s.score()).toBe(0);
+    expect(s.coverage()).toBe(0);
+    s.add(40, true);
+    expect(s.score()).toBe(40);
+  });
 });
