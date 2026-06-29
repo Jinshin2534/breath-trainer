@@ -7,7 +7,48 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <main id="app">
+      <!-- 開始画面 -->
+      <section id="start" class="screen">
+        <h1>呼吸法トレーナー</h1>
+        <p class="lead">カメラに上半身を映して、肩の動きで呼吸を見ます。<br />映像は端末内だけで処理し、どこにも送信しません。</p>
+        <label>呼吸法
+          <select id="pattern-select">
+            <option value="box">ボックス呼吸 (4-4-4-4)</option>
+            <option value="478">4-7-8呼吸</option>
+            <option value="belly">腹式呼吸 (4-6)</option>
+          </select>
+        </label>
+        <label>サイクル数
+          <select id="cycle-select">
+            <option>3</option><option selected>4</option><option>6</option><option>8</option>
+          </select>
+        </label>
+        <button id="start-btn">カメラを許可して始める</button>
+        <p id="start-error" class="error"></p>
+      </section>
+
+      <!-- 練習画面 -->
+      <section id="practice" class="screen hidden">
+        <div class="stage">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay" class="layer"></canvas>
+          <canvas id="guide" class="layer"></canvas>
+        </div>
+        <div id="feedback" class="feedback"></div>
+        <canvas id="wave" class="wave"></canvas>
+        <button id="stop-btn" class="ghost">やめる</button>
+      </section>
+
+      <!-- スコア画面 -->
+      <section id="result" class="screen hidden">
+        <h2>おつかれさまでした</h2>
+        <div class="score"><span id="score-num">0</span><small>%</small></div>
+        <p id="result-detail"></p>
+        <button id="again-btn">もう一回</button>
+        <button id="menu-btn" class="ghost">呼吸法を変える</button>
+      </section>
+    </main>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
